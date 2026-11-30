@@ -5,6 +5,7 @@ export interface VNode {
 }
 export interface Snapshot {
   nodes: VNode[]; // en orden de enlace
+  slots?: (VNode | null)[]; // posiciones del arreglo durante una ordenación
   floating: VNode | null; // nodo creado aún no enlazado
   pointers: Record<string, number | null>; // nombre -> id de nodo (null = null)
   line: number; // línea de código iluminada (0-based)
@@ -18,6 +19,69 @@ export interface Op {
   needsValue: boolean;
   code: string[];
 }
+
+export type SortKind = "insertionSort" | "selectionSort" | "bubbleSort";
+
+export const SORT_OPS: { key: SortKind; label: string; needsValue: false; code: string[] }[] = [
+  {
+    key: "insertionSort",
+    label: "Insertion sort",
+    needsValue: false,
+    code: [
+      "public static void insertionSort(int[] arr) {",
+      "  for (int i = 1; i < arr.length; i++) {",
+      "    int clave = arr[i];",
+      "    int j = i - 1;",
+      "    while (j >= 0 && arr[j] > clave) {",
+      "      arr[j + 1] = arr[j];",
+      "      j = j - 1;",
+      "    }",
+      "    arr[j + 1] = clave;",
+      "  }",
+      "}",
+    ],
+  },
+  {
+    key: "selectionSort",
+    label: "Selection sort",
+    needsValue: false,
+    code: [
+      "public static void selectionSort(int[] arr) {",
+      "  for (int i = 0; i < arr.length - 1; i++) {",
+      "    int minIndex = i;",
+      "    for (int j = i + 1; j < arr.length; j++) {",
+      "      if (arr[j] < arr[minIndex]) {",
+      "        minIndex = j;",
+      "      }",
+      "    }",
+      "    if (minIndex != i) {",
+      "      int temp = arr[i];",
+      "      arr[i] = arr[minIndex];",
+      "      arr[minIndex] = temp;",
+      "    }",
+      "  }",
+      "}",
+    ],
+  },
+  {
+    key: "bubbleSort",
+    label: "Bubble sort",
+    needsValue: false,
+    code: [
+      "public void bubbleSort(int[] arr) {",
+      "  for (int i = 0; i < arr.length - 1; i++) {",
+      "    for (int j = 0; j < arr.length - 1 - i; j++) {",
+      "      if (arr[j] > arr[j + 1]) {",
+      "        int temp = arr[j];",
+      "        arr[j] = arr[j + 1];",
+      "        arr[j + 1] = temp;",
+      "      }",
+      "    }",
+      "  }",
+      "}",
+    ],
+  },
+];
 
 let nextId = 1;
 export const newId = () => nextId++;
@@ -331,6 +395,117 @@ export function run(
     }
   }
   return { steps: r.steps, final: r.nodes };
+}
+
+export function runSort(
+  algorithm: SortKind,
+  start: VNode[],
+): { steps: Snapshot[]; final: VNode[] } {
+  const slots: (VNode | null)[] = clone(start);
+  const steps: Snapshot[] = [];
+  const record = (line: number, msg: string, focus: number | null = null) => {
+    const snapshotSlots = slots.map((node) => (node ? { ...node } : null));
+    steps.push({
+      nodes: snapshotSlots.filter((node): node is VNode => node !== null),
+      slots: snapshotSlots,
+      floating: null,
+      pointers: {},
+      line,
+      msg,
+      focus,
+    });
+  };
+  const swap = (a: number, b: number) => {
+    const temp = slots[a]!;
+    slots[a] = slots[b]!;
+    slots[b] = temp;
+  };
+
+  if (algorithm === "insertionSort") {
+    for (let i = 1; i < slots.length; i++) {
+      record(1, `i = ${i}: comienza una nueva iteración`);
+      const key = slots[i]!;
+      slots[i] = null;
+      record(2, `Se guarda ${key.val} en clave y queda un espacio en el arreglo`, key.id);
+      let j = i - 1;
+      record(3, `j comienza en ${j}`);
+      while (j >= 0) {
+        const current = slots[j]!;
+        record(
+          4,
+          `${current.val} > ${key.val}: ${current.val > key.val ? "sí, se desplaza" : "no"}`,
+          current.id,
+        );
+        if (current.val <= key.val) break;
+        slots[j + 1] = current;
+        slots[j] = null;
+        record(5, `arr[${j + 1}] recibe ${current.val}`, current.id);
+        j--;
+        record(6, `j retrocede a ${j}`);
+      }
+      if (j < 0) record(4, "j < 0: termina la comparación");
+      slots[j + 1] = key;
+      record(8, `clave (${key.val}) se inserta en la posición ${j + 1}`, key.id);
+    }
+  } else if (algorithm === "selectionSort") {
+    for (let i = 0; i < slots.length - 1; i++) {
+      record(1, `i = ${i}: se busca el menor elemento desde esta posición`);
+      let minIndex = i;
+      record(2, `El mínimo provisional es ${slots[minIndex]!.val}`, slots[minIndex]!.id);
+      for (let j = i + 1; j < slots.length; j++) {
+        record(3, `j = ${j}: se compara con el mínimo provisional`);
+        const current = slots[j]!;
+        const min = slots[minIndex]!;
+        record(
+          4,
+          `${current.val} < ${min.val}: ${current.val < min.val ? "sí" : "no"}`,
+          current.id,
+        );
+        if (current.val < min.val) {
+          minIndex = j;
+          record(5, `El nuevo mínimo es ${current.val}`, current.id);
+        }
+      }
+      if (minIndex !== i) {
+        record(8, `Se intercambia la posición ${i} con la posición ${minIndex}`);
+        record(9, `temp guarda ${slots[i]!.val}`, slots[i]!.id);
+        swap(i, minIndex);
+        record(10, `arr[${i}] recibe ${slots[i]!.val}`, slots[i]!.id);
+        record(11, `arr[${minIndex}] recibe ${slots[minIndex]!.val}`, slots[minIndex]!.id);
+      }
+    }
+  } else {
+    for (let i = 0; i < slots.length - 1; i++) {
+      record(1, `i = ${i}: comienza una pasada`);
+      for (let j = 0; j < slots.length - 1 - i; j++) {
+        record(2, `j = ${j}: se comparan posiciones contiguas`);
+        const left = slots[j]!;
+        const right = slots[j + 1]!;
+        record(
+          3,
+          `${left.val} > ${right.val}: ${left.val > right.val ? "sí, se intercambian" : "no"}`,
+          left.id,
+        );
+        if (left.val > right.val) {
+          record(4, `temp guarda ${left.val}`, left.id);
+          swap(j, j + 1);
+          record(5, `arr[${j}] recibe ${slots[j]!.val}`, slots[j]!.id);
+          record(6, `arr[${j + 1}] recibe ${slots[j + 1]!.val}`, slots[j + 1]!.id);
+        }
+      }
+    }
+  }
+
+  if (!steps.length) record(0, "El arreglo ya está ordenado.");
+  else
+    record(
+      algorithm === "insertionSort" ? 9 : algorithm === "selectionSort" ? 13 : 9,
+      "Ordenamiento completo.",
+    );
+  return {
+    steps,
+    final: slots.filter((node): node is VNode => node !== null),
+  };
 }
 
 export function randomNodes(n: number): VNode[] {

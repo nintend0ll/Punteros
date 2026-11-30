@@ -1,8 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { Board, CodePanel } from "@/components/viz/Board";
+import { useEffect, useState } from "react";
+import { ArrayBoard, Board, CodePanel } from "@/components/viz/Board";
 import { Quiz } from "@/components/viz/Quiz";
-import { HEAD, OPS, randomNodes, run, type Kind, type Snapshot, type VNode } from "@/lib/ds/engine";
+import {
+  HEAD,
+  OPS,
+  SORT_OPS,
+  randomNodes,
+  run,
+  runSort,
+  type Kind,
+  type SortKind,
+  type Snapshot,
+  type VNode,
+} from "@/lib/ds/engine";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -25,10 +36,13 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-const KINDS: { k: Kind; label: string; hint: string }[] = [
+type ViewKind = Kind | "ordenacion";
+
+const KINDS: { k: ViewKind; label: string; hint: string }[] = [
   { k: "lista", label: "Lista enlazada", hint: "simple" },
   { k: "pila", label: "Pila", hint: "LIFO" },
   { k: "cola", label: "Cola", hint: "FIFO" },
+  { k: "ordenacion", label: "Ordenación", hint: "algoritmos" },
 ];
 
 function idle(kind: Kind, nodes: VNode[]): Snapshot {
@@ -44,9 +58,21 @@ function idle(kind: Kind, nodes: VNode[]): Snapshot {
   };
 }
 
+function idleSort(nodes: VNode[]): Snapshot {
+  return {
+    nodes,
+    slots: nodes,
+    floating: null,
+    pointers: {},
+    line: -1,
+    msg: "Elegí un método de ordenamiento y dale a Ejecutar.",
+    focus: null,
+  };
+}
+
 function Index() {
   const [mode, setMode] = useState<"explorar" | "quiz">("explorar");
-  const [kind, setKind] = useState<Kind>("lista");
+  const [kind, setKind] = useState<ViewKind>("lista");
   const [nodes, setNodes] = useState<VNode[]>([]);
   const [opKey, setOpKey] = useState("agregarFinal");
   const [value, setValue] = useState(42);
@@ -58,8 +84,9 @@ function Index() {
   useEffect(() => {
     setNodes(randomNodes(3));
   }, []);
-  const op = OPS[kind].find((o) => o.key === opKey) ?? OPS[kind][0]!;
-  const snap = steps[i] ?? idle(kind, nodes);
+  const operations = kind === "ordenacion" ? SORT_OPS : OPS[kind];
+  const op = operations.find((o) => o.key === opKey) ?? operations[0]!;
+  const snap = steps[i] ?? (kind === "ordenacion" ? idleSort(nodes) : idle(kind, nodes));
 
   useEffect(() => {
     if (!playing) return;
@@ -72,19 +99,27 @@ function Index() {
   }, [playing, i, steps.length, speed]);
 
   const start = () => {
+    if (kind === "ordenacion") {
+      const { steps: s, final } = runSort(op.key as SortKind, nodes);
+      setSteps(s);
+      setI(0);
+      setPlaying(true);
+      setNodes(final);
+      return;
+    }
     const { steps: s, final } = run(kind, op.key, nodes, value);
     setSteps(s);
     setI(0);
     setPlaying(true);
     setNodes(final);
   };
-  const changeKind = (k: Kind) => {
+  const changeKind = (k: ViewKind) => {
     setKind(k);
-    setOpKey(OPS[k][0]!.key);
+    setOpKey(k === "ordenacion" ? SORT_OPS[0]!.key : OPS[k][0]!.key);
     setSteps([]);
     setI(0);
     setPlaying(false);
-    setNodes(randomNodes(3));
+    setNodes(randomNodes(k === "ordenacion" ? 6 : 3));
   };
   const reset = () => {
     setSteps([]);
@@ -142,7 +177,7 @@ function Index() {
                   }}
                   className="rounded-lg border bg-background px-3 py-2 font-mono text-sm"
                 >
-                  {OPS[kind].map((o) => (
+                  {operations.map((o) => (
                     <option key={o.key} value={o.key}>
                       {o.label}
                     </option>
@@ -169,7 +204,7 @@ function Index() {
 
             <section className="flex flex-col rounded-2xl border bg-card p-6 shadow-sm">
               <div className="flex-1">
-                <Board snap={snap} />
+                {kind === "ordenacion" ? <ArrayBoard snap={snap} /> : <Board snap={snap} />}
               </div>
               <div className="mt-6 rounded-lg bg-muted px-4 py-3 text-sm">
                 <span className="font-mono text-xs text-muted-foreground">
@@ -232,7 +267,7 @@ function Index() {
                 <button
                   onClick={() => {
                     reset();
-                    setNodes(randomNodes(3));
+                    setNodes(randomNodes(kind === "ordenacion" ? 6 : 3));
                   }}
                   className="rounded-lg border bg-background px-3 py-2 text-sm"
                 >

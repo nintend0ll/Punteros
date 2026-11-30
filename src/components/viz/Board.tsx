@@ -151,6 +151,32 @@ export function Board({
   );
 }
 
+export function ArrayBoard({ snap }: { snap: Snapshot }) {
+  const slots = snap.slots ?? snap.nodes;
+  return (
+    <div className="flex flex-wrap items-end gap-3 overflow-x-auto px-2 py-4">
+      {slots.map((node, index) => (
+        <motion.div
+          layout
+          key={node?.id ?? `empty-${index}`}
+          className="flex flex-col items-center gap-2"
+        >
+          <div
+            className={`flex h-12 min-w-12 items-center justify-center rounded-lg border-2 px-3 font-mono text-lg font-bold shadow-sm ${
+              node && snap.focus === node.id
+                ? "border-foreground bg-highlight"
+                : "border-foreground/70 bg-card"
+            }`}
+          >
+            {node ? node.val : "·"}
+          </div>
+          <span className="font-mono text-xs text-muted-foreground">[{index}]</span>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
 export function CodePanel({ code, line }: { code: string[]; line: number }) {
   return (
     <pre
