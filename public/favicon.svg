@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <text
+    x="9"
+    y="51"
+    fill="#303747"
+    font-family="Space Grotesk, Arial, sans-serif"
+    font-size="54"
+    font-weight="700"
+  >P</text>
+  <circle cx="53" cy="48" r="5" fill="#e76f51" />
+</svg>
